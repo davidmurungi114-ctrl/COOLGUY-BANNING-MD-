@@ -9,11 +9,13 @@ services:
     envVars:
       - key: BOT_TOKEN
         sync: false
-      - key: BOT_PASSWORD
-        sync: false
-      - key: OWNER_ID
-        sync: false
       - key: BAN_BURST
         value: "6"
       - key: BAN_TIMEOUT
         value: "10"
+      - key: PERM_BURST
+        value: "8"
+      - key: PERM_WAVES
+        value: "3"
+      - key: PERM_TIMEOUT
+        value: "30"
