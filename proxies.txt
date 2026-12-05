@@ -1,0 +1,8 @@
+# One proxy per line. Formats supported by aiohttp:
+#   http://user:pass@host:port
+#   http://host:port
+# Leave the file empty to run direct (no proxy).
+#
+# Example:
+# http://user:pass@203.0.113.10:8080
+# http://198.51.100.22:3128
