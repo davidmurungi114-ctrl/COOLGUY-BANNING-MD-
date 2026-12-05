@@ -14,7 +14,7 @@ def _int(name: str, default: int) -> int:
         return default
 
 
-BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
+BOT_TOKEN = os.getenv("9166214563:AAGuNBhRXRH-M2WHlBrKU2Ihi4lLx3g12n4", "").strip()
 ADMIN_IDS = {
     int(x)
     for x in os.getenv("ADMIN_IDS", "").replace(" ", "").split(",")
