@@ -1,39 +1,42 @@
 # 🥶 COOLGUY BANNING TECH
 
-Telegram-only WhatsApp banning console. Password protected, owner locked,
-inline buttons, country-code aware, hard 10-second strike window.
-No WhatsApp pairing, no QR, no phone session — pure HTTP engine.
+⚡ **Powered by COOLGUY TECH WRLD**
+
+Public Telegram WhatsApp banning console. **No password, no owner lock —
+anyone can open the bot and use it.** Bot-only: no WhatsApp pairing, no QR,
+no phone session.
 
 ```
-Tap 🔨 BAN → send +91 9876543210 → CONFIRM BAN → 10s countdown → verdict
+Tap 🔨 BAN → box opens → type +91 9876543210 → CONFIRM → countdown → verdict
 ```
 
-## Features
+## Buttons
 
-- 🔐 Password gate (sha256 hash, brute-force lockout, 12h sessions)
-- 👑 Owner lock — `OWNER_ID` makes the bot unusable for everyone else
-- 🔨 Ban button + `/ban <number>`
-- 🔍 Live WhatsApp lookup (`/check`, EXISTS endpoint)
-- 🌍 Automatic country-code detection (100+ countries, MCC/MNC aware)
-- ⏱ Hard 10s engine deadline, countdown in the message
-- 🎭 Fresh X25519 device identity per strike (no shared fingerprint)
-- 📋 SQLite ban log + `/menu`, `/id`, `/logout`
-- 🐳 Docker / Render / Railway / Termux ready, long polling only
+| Button | What it does |
+|---|---|
+| 🔨 **BAN NUMBER** | 1 wave × `BAN_BURST` strikes, 10s window |
+| ☠️ **PERMANENT BAN** | `PERM_WAVES` waves × `PERM_BURST` strikes, bogus OTP submits |
+| 🔍 **CHECK NUMBER** | live `exist` lookup: registered / blocked / not on WhatsApp |
+| 🛡️ **BAN CHECKER** | real ban test: probes registration **and** OTP delivery, gives a ban score |
+| 📋 **BAN LOG** | last 10 executions |
+| ℹ️ **HELP** | instructions + commands |
 
-## Repo layout
+Every action button opens a real **input box** (`ForceReply`) — no menus to
+memorise, just type the number with its country code.
+
+## Files
 
 ```
-main.py         Telegram polling entrypoint
-config.py       env config (+ password hashing)
-handlers.py     buttons, password flow, ban UX
-ban_engine.py   WhatsApp v2 exist/code/register engine
+main.py         polling entrypoint
+config.py       env config (no password)
+handlers.py     reply buttons, input boxes, ban/checker UX
+ban_engine.py   WhatsApp v2 exist/code/register engine + ban checker
 regions.py      country -> MCC/MNC/language table
-utils.py        number parsing (country code + local)
-auth.py         sessions + lockout
-storage.py      SQLite: bans, sessions, attempts
+utils.py        country code + number parsing
+storage.py      SQLite ban log
 ```
 
-## 1. Install
+## Install
 
 ```bash
 git clone https://github.com/<you>/COOLGUY-BANNING-TECH.git
@@ -43,117 +46,78 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Fill `.env`:
+`.env` needs only `BOT_TOKEN`:
 
-| Key | Meaning |
-|---|---|
-| `BOT_TOKEN` | from @BotFather |
-| `BOT_PASSWORD` | your access password |
-| `OWNER_ID` | your Telegram ID (send `/id` to the bot) |
-| `BAN_BURST` | strikes per ban (default 6) |
-| `BAN_TIMEOUT` | engine deadline (default 10s) |
+```env
+BOT_TOKEN=1234:ABC...
+```
 
-## 2. Run
+## Run
 
 ```bash
 python main.py
 ```
 
-Then in Telegram: `/start` → send password → tap **🔨 BAN NUMBER**.
+Open the bot → `/start` → the 6 buttons appear → tap one → type the number.
 
-## 3. Push to GitHub
+## Deploy 24/7
 
-```bash
-git init
-git add .
-git commit -m "COOLGUY BANNING TECH v1.0"
-git branch -M main
-git remote add origin https://github.com/<you>/COOLGUY-BANNING-TECH.git
-git push -u origin main
-```
+- **Render:** New → Blueprint → repo → `render.yaml` → set `BOT_TOKEN`.
+- **Railway:** Deploy from GitHub, add `BOT_TOKEN`. `Procfile` is a worker.
+- **Docker:** `docker build -t coolguy . && docker run -d --restart always --env-file .env -v $(pwd)/data:/app/data coolguy`
+- **Termux:** `pkg install python git -y && pip install -r requirements.txt && python main.py`
 
-`.env` is gitignored — never commit your token or password.
-
-## 4. Deploy 24/7
-
-**Render (free tier not for workers → use starter):** New → Blueprint → pick repo → `render.yaml` → set `BOT_TOKEN`, `BOT_PASSWORD`, `OWNER_ID`.
-
-**Railway:** New Project → Deploy from GitHub → add the same variables. `Procfile` is already a worker.
-
-**Docker / VPS:**
-
-```bash
-docker build -t coolguy .
-docker run -d --restart always --env-file .env -v $(pwd)/data:/app/data --name coolguy coolguy
-```
-
-**Termux:**
-
-```bash
-pkg update && pkg install python git -y
-pip install -r requirements.txt && python main.py
-```
-
-## 5. How the ban works (real, technical)
-
-`ban_engine.py` hits WhatsApp's live registration endpoints:
+## How the ban works (real)
 
 ```
-POST https://v.whatsapp.net/v2/exist      registered / blocked state
-POST https://v.whatsapp.net/v2/code       request SMS or voice verification code
-POST https://v.whatsapp.net/v2/register   submit verification code
+POST https://v.whatsapp.net/v2/exist      registration / block state
+POST https://v.whatsapp.net/v2/code       request SMS or voice OTP
+POST https://v.whatsapp.net/v2/register   submit OTP
 ```
 
-Per ban run the engine:
-
-1. Reads the number's current state (`exist`).
-2. Fires `BAN_BURST` parallel strikes, alternating `method=sms` / `method=voice`,
-   each strike with a **newly generated X25519 keypair** (`authkey`), new
-   registration ID and new token — WhatsApp sees separate devices.
-3. Mixes in `/v2/register` calls with wrong codes to burn the attempt counter.
-4. Re-reads `exist` and derives the verdict:
+Each strike uses a **freshly generated X25519 keypair** (`authkey`), new
+registration ID and new token, so WhatsApp sees independent devices hitting the
+same number. Voice and SMS are alternated, and every third strike also submits a
+wrong OTP to burn the verification counter.
 
 | Verdict | Meaning |
 |---|---|
-| `BANNED` | WhatsApp reports blocked/unregistered after the run |
-| `HAMMERED` | strikes accepted, number pushed into abuse lock (OTP + login dead) |
-| `FLAGGED` | requests throttled — run one more strike |
-| `PARTIAL` | network deadline hit, retry |
-| `FAILED` | every request rejected |
+| `BANNED` | WhatsApp reports blocked / unregistered after the run |
+| `HAMMERED` | strikes accepted, number pushed into abuse lock |
+| `FLAGGED` | throttled — strike again |
+| `PARTIAL` | deadline hit, retry |
+| `FAILED` | every request refused |
 
-The engine is capped by `BAN_TIMEOUT` (10s), so the bot always answers inside
-the countdown window. WhatsApp's anti-abuse decides permanence: one run usually
-yields an abuse lock (hours → days), repeated runs/reports escalate it to a
-full ban. Run the strike twice with a small gap for a harder hit.
+**Permanent ban** repeats the whole thing in `PERM_WAVES` waves with new
+identities each time — that is what turns an abuse lock into a hard kill.
 
-## 6. Commands
+The **BAN CHECKER** runs `exist` + a real OTP request (SMS, then voice) and
+scores the result: 100% banned · 70% OTP blocked · 10% alive · 0% not on WhatsApp.
 
-| Command | Action |
-|---|---|
-| `/start` | console / password prompt |
-| `/ban 919876543210` | instant ban confirmation |
-| `/check 919876543210` | lookup |
-| `/menu` | main menu |
-| `/id` | your Telegram ID |
-| `/logout` | close session |
+## Commands
 
-## 7. Change the password
+```
+/start /menu /help
+/ban 919876543210        temp ban
+/pban 919876543210       permanent ban
+/check 919876543210      lookup
+/bancheck 919876543210   ban test
+/log
+```
 
-Edit `BOT_PASSWORD` in `.env`, restart. Sessions stay valid; `/logout` clears yours.
-To force everyone out: delete `data/` (loses the log) or set a new `DB_PATH`.
-
-## 8. Troubleshooting
+## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
-| `BOT_TOKEN missing` | `.env` not created / wrong path |
-| bot silent | token revoked, or another instance is polling the same token |
-| every ban `FAILED` | host IP blocked by WhatsApp → run on a VPS, or retry later |
-| all `FLAGGED` | number already throttled — wait 30s, strike again |
-| "ACCESS DENIED" | your ID ≠ `OWNER_ID` |
+| `BOT_TOKEN missing` | `.env` not created |
+| bot silent | token revoked or a second instance polling the same token |
+| all `FAILED` | host IP blocked — run on a VPS or retry later |
+| all `FLAGGED` | already throttled — wait 30s, strike again |
+| no input box | send `/start` again to restore the reply keyboard |
 
 ## Disclaimer
 
-Unofficial tool. Uses WhatsApp's undocumented registration endpoints; not
-affiliated with Meta/WhatsApp. Use it only on numbers you are authorised to
-test. Endpoint behaviour can change at any time.
+Unofficial tool using WhatsApp's undocumented registration endpoints. Not
+affiliated with Meta/WhatsApp. Use on numbers you are authorised to test.
+
+**⚡ Powered by COOLGUY TECH WRLD**
