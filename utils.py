@@ -28,10 +28,6 @@ class Target:
     def login(self) -> str:
         return f"{self.cc}{self.local}"
 
-    @property
-    def pretty(self) -> str:
-        return f"+{self.cc} {self.local}"
-
 
 def digits_only(raw: str) -> str:
     if not raw:
@@ -61,11 +57,11 @@ def parse_target(raw: str) -> Target:
     if not digits:
         raise NumberError("No digits found.")
     if len(digits) < 8:
-        raise NumberError("Too short — include country code and full number.")
+        raise NumberError("Too short — include country code and the full number.")
     if len(digits) > MAX_TOTAL:
         raise NumberError(f"Too long — max {MAX_TOTAL} digits including country code.")
 
     cc, local = _split(digits)
     if not MIN_LOCAL <= len(local) <= MAX_TOTAL - len(cc):
-        raise NumberError("Local part length look wrong for that country code.")
+        raise NumberError("That country code does not fit this number.")
     return Target(cc=cc, local=local)
