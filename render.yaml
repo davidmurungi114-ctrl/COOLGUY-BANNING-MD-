@@ -1,0 +1,19 @@
+services:
+  - type: worker
+    name: coolguy-banning-tech
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: python main.py
+    autoDeploy: true
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: BOT_PASSWORD
+        sync: false
+      - key: OWNER_ID
+        sync: false
+      - key: BAN_BURST
+        value: "6"
+      - key: BAN_TIMEOUT
+        value: "10"
