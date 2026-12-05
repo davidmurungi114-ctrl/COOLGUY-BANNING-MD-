@@ -1,77 +1,68 @@
-import asyncio
-asyncio.set_event_loop(asyncio.new_event_loop())
+"""COOLGUY BANNING TECH — Telegram entrypoint (long polling, no webhook)."""
+from __future__ import annotations
 
-import os, random
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, CallbackQueryHandler, ContextTypes, filters
+import logging
 
-JOKES = [
-    "Why did the chicken cross the road? To get to the other side 😂",
-    "Why do programmers prefer dark mode? Because light attracts bugs 🐛",
-    "What do you call a fish without eyes? A fsh 😹",
-    "Why did Uganda's wifi go to school? To get a better connection 📶",
-]
+from telegram import BotCommand, Update
+from telegram.ext import (
+    Application,
+    CallbackQueryHandler,
+    CommandHandler,
+    MessageHandler,
+    filters,
+)
 
-def get_keyboard():
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton("😂 Joke - /joke", callback_data="joke")],
-        [InlineKeyboardButton("🕒 Time - /time", callback_data="time")],
-        [InlineKeyboardButton("❓ Help - /help", callback_data="help")],
-        [InlineKeyboardButton("🏠 Menu - /menu", callback_data="menu")],
-    ])
+import config
+import handlers
+import storage
 
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(
-        "Yo bro! I'm your CoolGuy Good Bot 🔥\n\nMy commands:\n/start - show menu\n/joke - random joke\n/time - Uganda time\n/help - help\n/menu - show menu\n\nPick one below:",
-        reply_markup=get_keyboard()
+logging.basicConfig(
+    format="%(asctime)s | %(levelname)-7s | %(name)s | %(message)s",
+    level=logging.INFO,
+)
+logging.getLogger("httpx").setLevel(logging.WARNING)
+log = logging.getLogger("coolguy")
+
+
+async def _post_init(app: Application) -> None:
+    await app.bot.set_my_commands(
+        [
+            BotCommand("start", "Open the console / log in"),
+            BotCommand("menu", "Main menu"),
+            BotCommand("ban", "Ban a number: /ban 919876543210"),
+            BotCommand("check", "Look up a number"),
+            BotCommand("id", "Show your Telegram ID"),
+            BotCommand("logout", "Lock the console"),
+        ]
+    )
+    me = await app.bot.get_me()
+    log.info("COOLGUY BANNING TECH online as @%s", me.username)
+
+
+def main() -> None:
+    cfg = config.get()
+    storage.init_db(cfg.db_path)
+
+    app = (
+        Application.builder()
+        .token(cfg.token)
+        .concurrent_updates(True)
+        .post_init(_post_init)
+        .build()
     )
 
-async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(
-        "My commands:\n/start - show menu\n/joke - random joke\n/time - Uganda time\n/menu - show menu",
-        reply_markup=get_keyboard()
-    )
+    app.add_handler(CommandHandler("start", handlers.start))
+    app.add_handler(CommandHandler("menu", handlers.menu_cmd))
+    app.add_handler(CommandHandler("ban", handlers.ban_cmd))
+    app.add_handler(CommandHandler("check", handlers.check_cmd))
+    app.add_handler(CommandHandler("id", handlers.whoami))
+    app.add_handler(CommandHandler("logout", handlers.logout))
+    app.add_handler(CallbackQueryHandler(handlers.on_button))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handlers.on_text))
 
-async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await start(update, context)
+    log.info("Starting polling…")
+    app.run_polling(allowed_updates=Update.ALL_TYPES, drop_pending_updates=True)
 
-async def joke(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(random.choice(JOKES), reply_markup=get_keyboard())
-
-async def time_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    from datetime import datetime, timezone, timedelta
-    now = datetime.now(timezone(timedelta(hours=3))).strftime("%H:%M - %d %b %Y")
-    await update.message.reply_text(f"Uganda time now is: {now} 🇺🇬", reply_markup=get_keyboard())
-
-async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    query = update.callback_query
-    await query.answer()
-    if query.data == "joke":
-        await query.message.reply_text(random.choice(JOKES), reply_markup=get_keyboard())
-    elif query.data == "time":
-        from datetime import datetime, timezone, timedelta
-        now = datetime.now(timezone(timedelta(hours=3))).strftime("%H:%M - %d %b %Y")
-        await query.message.reply_text(f"Uganda time now is: {now} 🇺🇬", reply_markup=get_keyboard())
-    elif query.data == "help":
-        await query.message.reply_text("My commands:\n/start - menu\n/joke - joke\n/time - time\n/menu - menu", reply_markup=get_keyboard())
-    elif query.data == "menu":
-        await query.message.reply_text("Yo bro! Pick one below:", reply_markup=get_keyboard())
-
-async def echo(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(f"I got your message: {update.message.text}\nType /menu to see the menu!", reply_markup=get_keyboard())
-
-def main():
-    token = os.getenv("BOT_TOKEN")
-    app = ApplicationBuilder().token(token).build()
-    app.add_handler(CommandHandler("start", start))
-    app.add_handler(CommandHandler("help", help_cmd))
-    app.add_handler(CommandHandler("menu", menu))
-    app.add_handler(CommandHandler("joke", joke))
-    app.add_handler(CommandHandler("time", time_cmd))
-    app.add_handler(CallbackQueryHandler(button))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, echo))
-    print("Bot is running...")
-    app.run_polling()
 
 if __name__ == "__main__":
     main()
