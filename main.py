@@ -1,3 +1,6 @@
+import asyncio
+asyncio.set_event_loop(asyncio.new_event_loop())
+
 import os, random
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, CallbackQueryHandler, ContextTypes, filters
@@ -9,43 +12,53 @@ JOKES = [
     "Why did Uganda's wifi go to school? To get a better connection 📶",
 ]
 
+def get_keyboard():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("😂 Joke - /joke", callback_data="joke")],
+        [InlineKeyboardButton("🕒 Time - /time", callback_data="time")],
+        [InlineKeyboardButton("❓ Help - /help", callback_data="help")],
+        [InlineKeyboardButton("🏠 Menu - /menu", callback_data="menu")],
+    ])
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    keyboard = [
-        [InlineKeyboardButton("😂 Joke", callback_data="joke")],
-        [InlineKeyboardButton("🕒 Time", callback_data="time")],
-        [InlineKeyboardButton("❓ Help", callback_data="help")],
-    ]
     await update.message.reply_text(
-        "Yo bro! I'm your CoolGuy Good Bot 🔥\nPick one below:",
-        reply_markup=InlineKeyboardMarkup(keyboard)
+        "Yo bro! I'm your CoolGuy Good Bot 🔥\n\nMy commands:\n/start - show menu\n/joke - random joke\n/time - Uganda time\n/help - help\n/menu - show menu\n\nPick one below:",
+        reply_markup=get_keyboard()
     )
 
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("/start - show menu\n/joke - random joke\n/time - Uganda time\n/menu - show menu")
+    await update.message.reply_text(
+        "My commands:\n/start - show menu\n/joke - random joke\n/time - Uganda time\n/menu - show menu",
+        reply_markup=get_keyboard()
+    )
 
 async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await start(update, context)
 
 async def joke(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(random.choice(JOKES))
+    await update.message.reply_text(random.choice(JOKES), reply_markup=get_keyboard())
 
 async def time_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     from datetime import datetime, timezone, timedelta
     now = datetime.now(timezone(timedelta(hours=3))).strftime("%H:%M - %d %b %Y")
-    await update.message.reply_text(f"Uganda time now is: {now} 🇺🇬")
+    await update.message.reply_text(f"Uganda time now is: {now} 🇺🇬", reply_markup=get_keyboard())
 
 async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     if query.data == "joke":
-        await query.message.reply_text(random.choice(JOKES))
+        await query.message.reply_text(random.choice(JOKES), reply_markup=get_keyboard())
     elif query.data == "time":
-        await time_cmd(update, context)
+        from datetime import datetime, timezone, timedelta
+        now = datetime.now(timezone(timedelta(hours=3))).strftime("%H:%M - %d %b %Y")
+        await query.message.reply_text(f"Uganda time now is: {now} 🇺🇬", reply_markup=get_keyboard())
     elif query.data == "help":
-        await query.message.reply_text("/start - menu\n/joke - joke\n/time - time")
+        await query.message.reply_text("My commands:\n/start - menu\n/joke - joke\n/time - time\n/menu - menu", reply_markup=get_keyboard())
+    elif query.data == "menu":
+        await query.message.reply_text("Yo bro! Pick one below:", reply_markup=get_keyboard())
 
 async def echo(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(f"I got your message: {update.message.text}\nType /menu to see the menu!")
+    await update.message.reply_text(f"I got your message: {update.message.text}\nType /menu to see the menu!", reply_markup=get_keyboard())
 
 def main():
     token = os.getenv("BOT_TOKEN")
