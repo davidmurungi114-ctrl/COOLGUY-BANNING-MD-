@@ -1,4 +1,4 @@
-"""COOLGUY REPORT DESK — owner-only Telegram UI."""
+"""COOLGUY REPORT DESK — owner-only Telegram UI (complete file)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -9,8 +9,8 @@ from telegram import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     KeyboardButton,
-    Update,
     ReplyKeyboardMarkup,
+    Update,
 )
 from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
@@ -44,6 +44,8 @@ MENU_TEXT = (
 )
 
 
+# ------------------------------------------------------------------ helpers
+
 def keyboard() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         [
@@ -73,30 +75,35 @@ def clean_number(raw: str) -> str:
     return "+" + digits
 
 
-def days_ago(ts: float | None) -> str:
+def days_ago(ts) -> str:
     if not ts:
         return "never"
-    when = dt.datetime.fromtimestamp(float(ts))
-    return when.strftime("%d %b %H:%M")
+    return dt.datetime.fromtimestamp(float(ts)).strftime("%d %b %H:%M")
 
 
-# --------------------------------------------------------------------- entry
+def is_owner(update: Update) -> bool:
+    user = update.effective_user
+    return user is not None and user.id == cfg.owner_id
+
+
+# ------------------------------------------------------------------ entry
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    user = update.effective_user
-    if user is None or user.id != cfg.owner_id:
-        await update.message.reply_text("⛔ This desk belongs to its owner.")
+    if not is_owner(update):
+        if update.message:
+            await update.message.reply_text("⛔ This desk belongs to its owner.")
         return
     context.user_data.clear()
-    await update.message.reply_text(MENU_TEXT, reply_markup=keyboard(), parse_mode=ParseMode.HTML)
+    await update.message.reply_text(
+        MENU_TEXT, reply_markup=keyboard(), parse_mode=ParseMode.HTML
+    )
 
 
 async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     message = update.message
-    user = update.effective_user
-    if message is None or not message.text or user is None:
+    if message is None or not message.text:
         return
-    if user.id != cfg.owner_id:
+    if not is_owner(update):
         await message.reply_text("⛔ Owner only.")
         return
 
@@ -110,28 +117,44 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             reply_markup=box("+256 781 539 746"),
             parse_mode=ParseMode.HTML,
         )
-    elif text == BTN_REPORT:
-        await show_report_picker(message, context)
-    elif text == BTN_LIST:
+        return
+
+    if text == BTN_REPORT:
+        await show_report_picker(message)
+        return
+
+    if text == BTN_LIST:
         context.user_data["state"] = None
         await show_campaigns(message)
-    elif text == BTN_STATS:
+        return
+
+    if text == BTN_STATS:
         context.user_data["state"] = None
         await show_stats(message)
-    elif state == "number":
+        return
+
+    if text == "➕ ADD NUMBER" and state:
+        pass
+
+    if state == "number":
         try:
             number = clean_number(text)
         except ValueError as exc:
-            await message.reply_text(f"❌ {exc}", reply_markup=box("+256 781 539 746"))
+            await message.reply_text(
+                f"❌ {exc}", reply_markup=box("+256 781 539 746")
+            )
             return
         context.user_data["draft"] = number
         context.user_data["state"] = "reason"
         await message.reply_text(
-            f"📱 <code>{number}</code>\n\nNow send the reason — one line, it goes in your report text.",
+            f"📱 <code>{number}</code>\n\n"
+            "Now send the reason — one line, it goes into your report text.",
             reply_markup=box("scam, threats, spam…"),
             parse_mode=ParseMode.HTML,
         )
-    elif state == "reason":
+        return
+
+    if state == "reason":
         number = context.user_data.get("draft")
         if not number:
             context.user_data["state"] = None
@@ -141,18 +164,22 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         context.user_data["state"] = None
         context.user_data["draft"] = None
         await message.reply_text(
-            f"✅ <b>CAMPAIGN OPEN</b>\n\n📱 <code>{number}</code>\n"
-            f"📝 {message.text[:300]}\n\n"
+            f"✅ <b>CAMPAIGN OPEN</b>\n\n"
+            f"📱 <code>{number}</code>\n"
+            f"📝 {text[:300]}\n\n"
             f"Target: <b>{cfg.target_reports}</b> reports.\n"
             "File them from different WhatsApp accounts, on different days.",
             reply_markup=keyboard(),
             parse_mode=ParseMode.HTML,
         )
-    else:
-        await message.reply_text(MENU_TEXT, reply_markup=keyboard(), parse_mode=ParseMode.HTML)
+        return
+
+    await message.reply_text(
+        MENU_TEXT, reply_markup=keyboard(), parse_mode=ParseMode.HTML
+    )
 
 
-# --------------------------------------------------------------------- views
+# ------------------------------------------------------------------ views
 
 async def show_campaigns(message) -> None:
     rows = storage.list_targets(cfg.db_path)
@@ -161,6 +188,7 @@ async def show_campaigns(message) -> None:
             "📋 No campaigns yet. Tap ➕ ADD NUMBER.", reply_markup=keyboard()
         )
         return
+
     lines = []
     for row in rows:
         n = int(row["n"] or 0)
@@ -176,14 +204,20 @@ async def show_campaigns(message) -> None:
     )
 
 
-async def show_report_picker(message, context) -> None:
+async def show_report_picker(message) -> None:
     rows = storage.list_targets(cfg.db_path)
     if not rows:
         await message.reply_text("Nothing to log. Add a number first.", reply_markup=keyboard())
         return
+
     buttons = [
-        [InlineKeyboardButton(f"{r['number']} ({r['n']}/{cfg.target_reports})", callback_data=f"log:{r['id']}")]
-        for r in rows[:12]
+        [
+            InlineKeyboardButton(
+                f"{row['number']} ({row['n']}/{cfg.target_reports})",
+                callback_data=f"log:{row['id']}",
+            )
+        ]
+        for row in rows[:12]
     ]
     await message.reply_text(
         "✅ <b>Which number did you just report?</b>",
@@ -195,15 +229,30 @@ async def show_report_picker(message, context) -> None:
 async def show_stats(message) -> None:
     targets, reports = storage.totals(cfg.db_path)
     await message.reply_text(
-        f"📊 <b>STATS</b>\n━━━━━━━━━━━━━━━━━━━━\n"
+        "📊 <b>STATS</b>\n━━━━━━━━━━━━━━━━━━━━\n"
         f"🎯 Campaigns: <b>{targets}</b>\n"
-        f"✅ Reports filed: <b>{reports}</b>\n\n{FOOTER}",
+        f"✅ Reports filed: <b>{reports}</b>\n\n"
+        f"{FOOTER}",
         reply_markup=keyboard(),
         parse_mode=ParseMode.HTML,
     )
 
 
-# --------------------------------------------------------------------- callback
+async def show_campaigns_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not is_owner(update):
+        await update.message.reply_text("⛔ Owner only.")
+        return
+    await show_campaigns(update.message)
+
+
+async def show_stats_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not is_owner(update):
+        await update.message.reply_text("⛔ Owner only.")
+        return
+    await show_stats(update.message)
+
+
+# ------------------------------------------------------------------ callback
 
 async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
@@ -218,10 +267,15 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await query.answer()
         return
 
-    target_id = int(data.split(":", 1)[1])
+    try:
+        target_id = int(data.split(":", 1)[1])
+    except ValueError:
+        await query.answer("Bad button.", show_alert=True)
+        return
+
     target = storage.get_target(cfg.db_path, target_id)
     if target is None:
-        await query.answer("Gone.", show_alert=True)
+        await query.answer("That campaign is gone.", show_alert=True)
         return
 
     count = storage.add_report(cfg.db_path, target_id)
@@ -230,18 +284,15 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     await query.answer("Logged ✅")
     await query.edit_message_text(
-        f"✅ <b>REPORT LOGGED</b>\n━━━━━━━━━━━━━━━━━━━━\n"
+        "✅ <b>REPORT LOGGED</b>\n━━━━━━━━━━━━━━━━━━━━\n"
         f"📱 <code>{target['number']}</code>\n"
         f"{bar(count, cfg.target_reports)} <b>{count}/{cfg.target_reports}</b>\n"
         f"🕒 Last: {days_ago(dates[0] if dates else None)}\n"
-        + ("🏁 Target reached — keep going from a new account.\n" if remaining == 0
-           else f"➡️ {remaining} more to hit target.\n")
+        + (
+            "🏁 Target reached — keep going from a new account.\n"
+            if remaining == 0
+            else f"➡️ {remaining} more to hit target.\n"
+        )
         + f"\n{FOOTER}",
         parse_mode=ParseMode.HTML,
     )
-async def show_campaigns_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await show_campaigns(update.message)
-
-
-async def show_stats_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await show_stats(update.message)
