@@ -1,4 +1,4 @@
-"""COOLGUY BANNING TECH — configuration. No password, no owner lock."""
+"""COOLGUY REPORT DESK — config."""
 from __future__ import annotations
 
 import os
@@ -11,20 +11,9 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 
-def _str(name: str, default: str = "") -> str:
-    return (os.getenv(name) or default).strip()
-
-
 def _int(name: str, default: int) -> int:
     try:
-        return int(_str(name, str(default)))
-    except ValueError:
-        return default
-
-
-def _float(name: str, default: float) -> float:
-    try:
-        return float(_str(name, str(default)))
+        return int((os.getenv(name) or "").strip() or default)
     except ValueError:
         return default
 
@@ -32,31 +21,26 @@ def _float(name: str, default: float) -> float:
 @dataclass(frozen=True)
 class Config:
     token: str
+    owner_id: int
     db_path: Path
-    burst: int
-    ban_timeout: float
-    perm_burst: int
-    perm_waves: int
-    perm_timeout: float
+    target_reports: int
 
     @classmethod
     def load(cls) -> "Config":
-        token = _str("BOT_TOKEN")
+        token = (os.getenv("BOT_TOKEN") or "").strip()
+        owner = _int("OWNER_ID", 0)
         if not token:
-            raise SystemExit("BOT_TOKEN missing — copy .env.example to .env and fill it in.")
-
-        db = Path(_str("DB_PATH", "data/coolguy.db"))
+            raise SystemExit("BOT_TOKEN missing in .env")
+        if not owner:
+            raise SystemExit("OWNER_ID missing in .env")
+        db = Path((os.getenv("DB_PATH") or "data/reports.db").strip())
         if not db.is_absolute():
             db = BASE_DIR / db
-
         return cls(
             token=token,
+            owner_id=owner,
             db_path=db,
-            burst=max(2, min(_int("BAN_BURST", 6), 12)),
-            ban_timeout=max(5.0, min(_float("BAN_TIMEOUT", 10.0), 20.0)),
-            perm_burst=max(2, min(_int("PERM_BURST", 8), 16)),
-            perm_waves=max(1, min(_int("PERM_WAVES", 3), 6)),
-            perm_timeout=max(10.0, min(_float("PERM_TIMEOUT", 30.0), 60.0)),
+            target_reports=max(1, _int("TARGET_REPORTS", 5)),
         )
 
 
