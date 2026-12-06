@@ -239,3 +239,9 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         + f"\n{FOOTER}",
         parse_mode=ParseMode.HTML,
     )
+async def show_campaigns_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await show_campaigns(update.message)
+
+
+async def show_stats_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await show_stats(update.message)
